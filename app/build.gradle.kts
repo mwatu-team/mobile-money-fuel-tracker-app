@@ -49,11 +49,11 @@ val canSignRelease = listOf(uploadKeystorePath, uploadKeystorePassword, uploadKe
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
-    namespace = "com.mobilemoneyfueltracker.gateway"
+    namespace = "com.mwattu.gateway"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.mobilemoneyfueltracker.gateway"
+        applicationId = "com.mwattu.gateway"
         minSdk = 26
         targetSdk = 36
         versionCode = 2

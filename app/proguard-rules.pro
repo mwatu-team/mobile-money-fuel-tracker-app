@@ -6,8 +6,8 @@
 
 # Network DTOs and the Retrofit interface: field names are the JSON wire contract
 # (/api/v1/gateway/* must stay backward compatible), so they must not be renamed or removed.
--keep class com.mobilemoneyfueltracker.gateway.network.** { *; }
--keepclassmembers class com.mobilemoneyfueltracker.gateway.network.** {
+-keep class com.mwattu.gateway.network.** { *; }
+-keepclassmembers class com.mwattu.gateway.network.** {
     *** Companion;
     kotlinx.serialization.KSerializer serializer(...);
 }
