@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,7 +44,6 @@ import com.mwattu.gateway.BuildConfig
 import com.mwattu.gateway.GatewayApplication
 import com.mwattu.gateway.data.GatewaySettings
 import com.mwattu.gateway.data.LocalSmsMessage
-import com.mwattu.gateway.pairing.PairingResult
 import com.mwattu.gateway.sms.TrustedSenderMatcher
 import java.text.DateFormat
 import java.util.Date
@@ -97,8 +94,6 @@ fun GatewayApp(
                         smsPermission = smsPermission,
                         requestPermission = requestSmsPermission,
                         openAppSettings = openAppSettings,
-                        onPair = application.pairingRepository::pair,
-                        onPaired = { application.queueRepository.enqueueSync() },
                     )
                     GatewayScreen.MESSAGES -> MessagesScreen(messages, settings.parserDebugMode)
                     GatewayScreen.SETTINGS -> SettingsScreen(settings) {
@@ -119,14 +114,21 @@ private fun StatusScreen(
     smsPermission: SmsPermissionState,
     requestPermission: () -> Unit,
     openAppSettings: () -> Unit,
-    onPair: suspend (String) -> PairingResult,
-    onPaired: () -> Unit,
 ) {
     val context = LocalContext.current
     val connected = remember { hasNetwork(context) }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Gateway status", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-        item { PairingCard(settings.isPaired, settings.stationName, onPair, onPaired) }
+        if (!settings.isPaired) {
+            item {
+                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+                    Text("Setup required", fontWeight = FontWeight.Bold)
+                    Text("Open the Settings tab and enter your setup key to connect this phone.", color = Color.DarkGray)
+                } }
+            }
+        } else {
+            item { StatusCard("Station", settings.stationName.ifBlank { "Connected" }) }
+        }
         item { SmsPermissionCard(smsPermission, requestPermission, openAppSettings) }
         item { StatusCard("Device ID", settings.deviceIdentifier.ifBlank { "Not configured" }) }
         item { StatusCard("Trusted SMS senders", settings.trustedSenders.size.toString()) }
@@ -202,14 +204,17 @@ private fun SettingsScreen(initial: GatewaySettings, onSave: (GatewaySettings) -
     }
     LaunchedEffect(initial) { edited = initial }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-        // Raw backend, identifier and token fields exist only in debug builds. Release phones are
-        // paired with a one-time code (Status screen) and the backend URL is fixed at build time.
         if (BuildConfig.DEBUG) {
+            item { Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
             item { OutlinedTextField(edited.backendBaseUrl, { edited = edited.copy(backendBaseUrl = it) }, Modifier.fillMaxWidth(), label = { Text("Backend base URL") }) }
             item { OutlinedTextField(edited.stationId, { edited = edited.copy(stationId = it) }, Modifier.fillMaxWidth(), label = { Text("Development station ID") }) }
             item { OutlinedTextField(edited.deviceIdentifier, { edited = edited.copy(deviceIdentifier = it) }, Modifier.fillMaxWidth(), label = { Text("Device ID") }) }
             item { OutlinedTextField(edited.deviceToken, { edited = edited.copy(deviceToken = it) }, Modifier.fillMaxWidth(), label = { Text("Development device token") }, visualTransformation = PasswordVisualTransformation()) }
+        } else {
+            item { Text("Gateway Setup", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
+            item { OutlinedTextField(edited.backendBaseUrl, {}, Modifier.fillMaxWidth(), label = { Text("Backend") }, readOnly = true) }
+            item { OutlinedTextField(edited.deviceIdentifier, {}, Modifier.fillMaxWidth(), label = { Text("Device") }, readOnly = true) }
+            item { OutlinedTextField(edited.deviceToken, { edited = edited.copy(deviceToken = it) }, Modifier.fillMaxWidth(), label = { Text("Setup key") }, visualTransformation = PasswordVisualTransformation(), placeholder = { Text("Paste your setup key here") }) }
         }
         item {
             Text(
@@ -302,7 +307,7 @@ private fun SettingsScreen(initial: GatewaySettings, onSave: (GatewaySettings) -
         }
         message?.let { value -> item { Text(value) } }
         if (BuildConfig.DEBUG) {
-            item { Text("Development build: manual credentials are for testing only. Release builds pair with a code.", color = Color.Gray) }
+            item { Text("Development build: all fields are editable for testing.", color = Color.Gray) }
         }
     }
 }
