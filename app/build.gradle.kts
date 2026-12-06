@@ -92,10 +92,13 @@ android {
             buildConfigField("String", "PRIVACY_POLICY_URL", quoted(privacyPolicyUrl))
         }
         release {
-            // A release must never carry a credential: phones are paired at runtime.
             buildConfigField("String", "DEFAULT_BACKEND_BASE_URL", quoted(releaseBackendUrl))
             buildConfigField("String", "DEFAULT_GATEWAY_DEVICE_TOKEN", "\"\"")
-            buildConfigField("String", "DEFAULT_GATEWAY_DEVICE_IDENTIFIER", "\"\"")
+            buildConfigField(
+                "String",
+                "DEFAULT_GATEWAY_DEVICE_IDENTIFIER",
+                quoted(productionProperties.getProperty("gatewayDeviceIdentifier", "play-review-001")),
+            )
             buildConfigField("String", "PRIVACY_POLICY_URL", quoted(privacyPolicyUrl))
             isMinifyEnabled = true
             isShrinkResources = true
