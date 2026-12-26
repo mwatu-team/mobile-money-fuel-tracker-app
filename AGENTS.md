@@ -4,11 +4,11 @@
 
 PumpSync Gateway, the Android SMS-capture app for the Mobile Money Fuel Tracker system. Kotlin, Compose, Room, WorkManager, Retrofit, and Android/JUnit tests. The API and dashboard live in the separate `mobile-money-fuel-tracker-dashboard` repository.
 
-Command: `./gradlew test` (JDK 17 and Android SDK 35). Kotlin official style.
+Command: `./gradlew test` (JDK 17 and Android SDK 36). Kotlin official style.
 
 ## Naming
 
-PumpSync is only the customer-facing display name. Use `mobile-money-fuel-tracker` for repository and command identifiers and `com.mobilemoneyfueltracker.gateway` for the application ID. The application ID is permanent once published; do not change it. Environment variables use `MMFT_`.
+PumpSync is only the customer-facing display name. Use `mobile-money-fuel-tracker` for repository and command identifiers and `com.mwattu.gateway` for the application ID. The application ID is permanent once published; do not change it. Environment variables use `MMFT_`.
 
 ## Evidence delivery
 
