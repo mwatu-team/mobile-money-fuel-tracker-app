@@ -46,6 +46,8 @@ android {
         )
     }
 
+    sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
+
     buildFeatures {
         compose = true
         buildConfig = true

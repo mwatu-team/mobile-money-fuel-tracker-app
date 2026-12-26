@@ -12,6 +12,7 @@ data class SmsUploadRequest(
     val sender: String,
     val body: String,
     @SerialName("received_at") val receivedAt: String,
+    @SerialName("subscription_id") val subscriptionId: Int? = null,
 )
 
 @Serializable

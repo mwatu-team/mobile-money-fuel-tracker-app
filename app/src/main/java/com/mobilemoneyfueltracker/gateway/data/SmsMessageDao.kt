@@ -2,13 +2,12 @@ package com.mobilemoneyfueltracker.gateway.data
 
 import androidx.room.Dao
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SmsMessageDao {
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    @Insert
     suspend fun insert(message: LocalSmsMessage): Long
 
     @Query("SELECT * FROM sms_messages ORDER BY receivedAtEpochMillis DESC")
@@ -20,26 +19,11 @@ interface SmsMessageDao {
     @Query("SELECT MAX(receivedAtEpochMillis) FROM sms_messages")
     fun observeLastReceivedAt(): Flow<Long?>
 
-    @Query("SELECT * FROM sms_messages WHERE syncStatus != 'SYNCHRONISED' ORDER BY receivedAtEpochMillis LIMIT :limit")
-    suspend fun pending(limit: Int = 25): List<LocalSmsMessage>
-
     @Query(
-        """UPDATE sms_messages SET parserVersion = :parserVersion,
-            parsedTransactionType = :transactionType, externalTransactionId = :externalId,
-            parsedAmount = :amount, customerName = :customerName,
-            customerPhone = :customerPhone, parseError = :parseError
-            WHERE id = :id""",
+        """SELECT * FROM sms_messages WHERE syncStatus != 'SYNCHRONISED' AND id > :afterId
+            ORDER BY id LIMIT :limit""",
     )
-    suspend fun updateParsing(
-        id: Long,
-        parserVersion: String,
-        transactionType: String,
-        externalId: String?,
-        amount: String?,
-        customerName: String?,
-        customerPhone: String?,
-        parseError: String?,
-    )
+    suspend fun pending(afterId: Long = 0, limit: Int = 25): List<LocalSmsMessage>
 
     @Query(
         """UPDATE sms_messages SET syncStatus = 'SYNCHRONISED', serverRawSmsId = :rawSmsId,

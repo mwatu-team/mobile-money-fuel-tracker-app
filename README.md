@@ -65,10 +65,47 @@ With the emulator running and PumpSync Gateway installed, grant the runtime perm
 adb emu sms send 256770000000 "You have received UGX 100,000 from JOHN DOE at 2026-08-10 17:20:25. Fee: 0. Message: Till:33220001. New balance is: UGX 500,000. Transaction ID: EMUTEST001. Download MoMo App https://example.test/momo to get 500MBs."
 ```
 
-Use a date/time close to a waiting expected payment to receive a suggestion. The receiver writes the exact joined SMS body to Room, then WorkManager parses and uploads it. The **Messages** screen displays the parsed payer name (or a masked phone for legacy formats) and queue status. Original previews and parser errors are shown only when the build is debug and **Parser debug mode** is enabled.
+Add the synthetic origin to **Trusted SMS senders** first. For a local MTN test, also set
+`MMFT_MTN_SMS_SENDERS='["256770000000"]'` on the development API. Use a fresh transaction ID
+and a receipt time after the account and gateway binding were verified. Both the binding
+and the provider sender list are necessary for a receipt to become visible to a branch.
 
-To exercise multipart handling, send a long fictional body from the emulator console or use two emulator SMS commands only if the emulator tooling actually delivers them as one multipart PDU; two independent SMS deliveries are correctly stored as two messages.
+### Airtel and future layouts
 
-## Parser fixtures
+Use a separate gateway exclusively bound to the test Airtel account. Set
+`MMFT_AIRTEL_SMS_SENDERS='["256700000000"]'` on the local API, restart it, and add that
+same fictional origin to **Trusted SMS senders** on the emulator. Send these two messages.
 
-The Kotlin parser must agree with the backend's Python parser. `app/src/test/resources/parser-fixtures.json` is this repository's own set of SMS parser fixtures, and the `FictionalSmsParserTest` suite runs every case in it. The backend repository (`mobile-money-fuel-tracker-dashboard`) keeps its own file of the same shape and tests it the same way. The two repositories are not linked by CI, so when parser behaviour changes, update the fixtures and tests in both. Keep the fixture structure (field names and types) identical across them.
+```bash
+adb emu sms send 256700000000 "RECEIVED. TID900000000001 UGX 100,000 from 700000000 referenceDEMOUG01 0000000000001. BalUGX 1,200,000"
+adb emu sms send 256700000000 "Synthetic future format"
+```
+
+Both should synchronise. The backend attributes the first to the verified account, with an
+unassigned pump. The second is available only for restricted review. Change the TID for
+each independent payment. These numbers are test data. For real onboarding, independently
+verify each origin, configure the appropriate provider list on the API and add the same
+origin to the phone. For dual SIM, pair once before linking. Check a known delivery to each merchant SIM
+in Received messages. Enter each distinct receiving subscription ID with its verified
+account in the dashboard. If either ID is unavailable, use dedicated phones.
+
+## Capture, retry and upgrades
+
+The receiver checks the originating address, joins multipart SMS in order and writes the
+sender, body and timestamp unchanged to Room. Every authorised delivery is queued, even
+if its content is unfamiliar or repeated. WorkManager posts the existing device identifier,
+sender, body, receipt time and available subscription ID with the gateway bearer token. Failed uploads retry. An API
+acknowledgement, including a duplicate or review response, completes delivery. The Messages
+screen reports the sender (masked for numbers), time and delivery state. Synchronisation
+does not confirm payment.
+
+Room v4 adds a nullable receiving subscription ID and retains row IDs, original evidence, delivery state, server acknowledgements, upload
+errors and creation times. Upgrades from v1 use the existing v1 to v2 migration first.
+The database name, credentials, settings, trusted senders and unique WorkManager job name
+remain unchanged. Upgrade in place with the same application ID and signing key. Clearing
+data or uninstalling discards the queue.
+
+The backend owns parsing, provider and format recognition, validation, duplicate detection
+and test fixtures. New layouts from an already trusted origin need only an API change.
+Run `./gradlew test assembleDebug` for sender and upload checks and
+`./gradlew connectedDebugAndroidTest` on a disposable emulator for both historical schema upgrades.

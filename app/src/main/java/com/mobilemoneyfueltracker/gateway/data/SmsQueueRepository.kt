@@ -7,7 +7,6 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.mobilemoneyfueltracker.gateway.sync.SmsSyncWorker
-import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,15 +18,14 @@ class SmsQueueRepository(
     val pendingCount = dao.observePendingCount()
     val lastReceivedAt = dao.observeLastReceivedAt()
 
-    suspend fun persistIncoming(sender: String, originalBody: String, receivedAtEpochMillis: Long): Long =
+    suspend fun persistIncoming(sender: String, originalBody: String, receivedAtEpochMillis: Long, subscriptionId: Int?): Long =
         withContext(Dispatchers.IO) {
-            val hash = deterministicHash(sender, originalBody, receivedAtEpochMillis)
             val id = dao.insert(
                 LocalSmsMessage(
                     sender = sender,
+                    subscriptionId = subscriptionId,
                     originalBody = originalBody,
                     receivedAtEpochMillis = receivedAtEpochMillis,
-                    bodyHash = hash,
                 ),
             )
             enqueueSync()
@@ -46,14 +44,5 @@ class SmsQueueRepository(
             ExistingWorkPolicy.REPLACE,
             request,
         )
-    }
-
-    companion object {
-        fun deterministicHash(sender: String, body: String, receivedAtEpochMillis: Long): String {
-            val material = "$sender\u001f$body\u001f$receivedAtEpochMillis"
-            return MessageDigest.getInstance("SHA-256")
-                .digest(material.toByteArray())
-                .joinToString("") { "%02x".format(it) }
-        }
     }
 }

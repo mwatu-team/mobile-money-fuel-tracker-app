@@ -1,5 +1,6 @@
 package com.mobilemoneyfueltracker.gateway.ui
 
+import com.mobilemoneyfueltracker.gateway.data.isValidDeviceToken
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -22,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -42,7 +42,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.mobilemoneyfueltracker.gateway.BuildConfig
 import com.mobilemoneyfueltracker.gateway.GatewayApplication
 import com.mobilemoneyfueltracker.gateway.data.GatewaySettings
 import com.mobilemoneyfueltracker.gateway.data.LocalSmsMessage
@@ -89,7 +88,7 @@ fun GatewayApp(
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (screen) {
                     GatewayScreen.STATUS -> StatusScreen(settings, pendingCount, lastReceivedAt, smsPermissionGranted, requestSmsPermission)
-                    GatewayScreen.MESSAGES -> MessagesScreen(messages, settings.parserDebugMode)
+                    GatewayScreen.MESSAGES -> MessagesScreen(messages)
                     GatewayScreen.SETTINGS -> SettingsScreen(settings) {
                         application.settingsRepository.update(it)
                         application.queueRepository.enqueueSync()
@@ -141,23 +140,20 @@ private fun StatusCard(label: String, value: String) {
 }
 
 @Composable
-private fun MessagesScreen(messages: List<LocalSmsMessage>, debugMode: Boolean) {
+private fun MessagesScreen(messages: List<LocalSmsMessage>) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Received messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
         items(messages, key = { it.id }) { message ->
             Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
-                        message.customerName ?: maskPhone(message.customerPhone),
+                        TrustedSenderMatcher.maskedForDisplay(message.sender),
                         fontWeight = FontWeight.Bold,
                     )
                     Text(message.syncStatus.name, color = if (message.syncStatus.name == "SYNCHRONISED") brand else accent)
                 }
-                Text(message.parsedTransactionType ?: "Awaiting parser")
-                if (BuildConfig.DEBUG && debugMode) {
-                    message.parseError?.let { Text("Parser: $it", color = Color(0xFF9B3229)) }
-                    Text(message.originalBody.take(140), color = Color.Gray)
-                }
+                Text(formatTime(message.receivedAtEpochMillis))
+                Text(message.subscriptionId?.let { "Receiving subscription ID: $it" } ?: "Receiving subscription ID unavailable")
                 message.lastUploadError?.let { Text("Upload: $it", color = Color(0xFF9B3229)) }
             } }
         }
@@ -196,7 +192,21 @@ private fun SettingsScreen(initial: GatewaySettings, onSave: (GatewaySettings) -
         item { OutlinedTextField(edited.backendBaseUrl, { edited = edited.copy(backendBaseUrl = it) }, Modifier.fillMaxWidth(), label = { Text("Backend base URL") }) }
         item { OutlinedTextField(edited.stationId, { edited = edited.copy(stationId = it) }, Modifier.fillMaxWidth(), label = { Text("Development station ID") }) }
         item { OutlinedTextField(edited.deviceIdentifier, { edited = edited.copy(deviceIdentifier = it) }, Modifier.fillMaxWidth(), label = { Text("Device ID") }) }
-        item { OutlinedTextField(edited.developmentDeviceToken, { edited = edited.copy(developmentDeviceToken = it) }, Modifier.fillMaxWidth(), label = { Text("Development device token") }, visualTransformation = PasswordVisualTransformation()) }
+        val invalidToken = edited.developmentDeviceToken.isNotBlank() &&
+            !edited.developmentDeviceToken.trim().isValidDeviceToken()
+        item {
+            OutlinedTextField(
+                edited.developmentDeviceToken,
+                { edited = edited.copy(developmentDeviceToken = it) },
+                label = { Text("Development device token") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                isError = invalidToken,
+                supportingText = {
+                    if (invalidToken) Text("Paste the original device token using Copy token. Avoid spaces or masked characters.")
+                },
+            )
+        }
         item {
             Text(
                 "Trusted SMS senders",
@@ -270,8 +280,7 @@ private fun SettingsScreen(initial: GatewaySettings, onSave: (GatewaySettings) -
                 color = Color(0xFF9B3229),
             )
         }
-        item { Row { Checkbox(edited.parserDebugMode, { edited = edited.copy(parserDebugMode = it) }); Text("Parser debug mode", Modifier.padding(top = 12.dp)) } }
-        item { Button(onClick = { runCatching { onSave(edited) }.onSuccess { message = "Settings saved; queued messages will retry." }.onFailure { message = "Enter an HTTP or HTTPS backend URL." } }) { Text("Save settings") } }
+        item { Button(enabled = !invalidToken, onClick = { runCatching { onSave(edited) }.onSuccess { message = "Settings saved; queued messages will retry." }.onFailure { message = "Enter an HTTP or HTTPS backend URL." } }) { Text("Save settings") } }
         message?.let { value -> item { Text(value) } }
         item { Text("Development credentials only. Production device authentication must replace this mechanism.", color = Color.Gray) }
     }
@@ -288,11 +297,6 @@ private fun selectedPhoneNumber(context: Context, uri: android.net.Uri): String?
         if (cursor.moveToFirst()) cursor.getString(0) else null
     }
 
-private fun maskPhone(phone: String?): String = when {
-    phone.isNullOrBlank() -> "Phone unavailable"
-    phone.length < 7 -> "***"
-    else -> "${phone.take(3)}***${phone.takeLast(3)}"
-}
 private fun formatTime(epochMillis: Long?): String = epochMillis?.let { DateFormat.getDateTimeInstance().format(Date(it)) } ?: "Never"
 private fun hasNetwork(context: Context): Boolean {
     val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
